@@ -129,6 +129,9 @@ ns.L.CALLINK_PROMPT, ns.L.CALLINK_PROMPT_YES, ns.L.CALLINK_PROMPT_LATER = '%d Te
 InCombatLockdown = function() return true end
 assert(Clock:AskCalendarImport() == false and #shown == 0 and not Clock.calLinkAsked, 'im Kampf: spaeter erneut')
 InCombatLockdown = function() return false end
+Clock.db.profile.calAutoLogin = false
+assert(Clock:AskCalendarImport() == nil and #shown == 0 and not Clock.calLinkAsked, 'abgeschaltet: keine Frage beim Anmelden')
+Clock.db.profile.calAutoLogin = nil
 assert(Clock:AskCalendarImport() == true and #shown == 1 and shown[1].name == 'CPF_CALENDAR_IMPORT', 'Frage erscheint')
 assert(Clock:AskCalendarImport() == nil and #shown == 1, 'nur einmal pro Anmeldung')
 StaticPopupDialogs.CPF_CALENDAR_IMPORT.OnAccept()

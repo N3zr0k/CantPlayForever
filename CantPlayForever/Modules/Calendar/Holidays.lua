@@ -484,6 +484,9 @@ function Clock:HolidayOptions()
                     self.db.profile.calLinkShowDays = value
                     if self.SyncAlarmsToCalendar then self:SyncAlarmsToCalendar(true) end
                 end },
+            autoLogin = { type = 'toggle', order = 2.7, width = 'full', name = L.CALENDAR_AUTO_LOGIN, desc = L.CALENDAR_AUTO_LOGIN_DESC,
+                get = function() return self.db.profile.calAutoLogin ~= false end,
+                set = function(_, value) self.db.profile.calAutoLogin = value end },
             localTimes = { type = 'toggle', order = 2.5, width = 'full', name = L.CALENDAR_LOCAL_TIMES, desc = L.CALENDAR_LOCAL_TIMES_DESC,
                 get = function() return self.db.profile.calLocalTimes ~= false end,
                 set = function(_, value) self.db.profile.calLocalTimes = value end },
@@ -537,6 +540,7 @@ end
 function Clock:AutoScanHolidayYear()
     local dateApi = _G.C_DateAndTime
     if not (self.db and dateApi and dateApi.GetCurrentCalendarTime) or not self:CalendarModuleOn() then return end
+    if self.db.profile.calAutoLogin == false then return end -- abgeschaltet: nur noch per Knopf
     if self.holidayYearScanDay == dateApi.GetCurrentCalendarTime().monthDay then return end
     if _G.InCombatLockdown and _G.InCombatLockdown() then return end
     self:ScanHolidayYear()

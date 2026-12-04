@@ -154,6 +154,7 @@ local DEFAULTS = {
         useLocalTime = true,
         holidaySymbol = true, -- Fest-Symbol (Kalender) an der Uhr
         calLinkShow = true, -- Alarme im Kalender (Classic Calendar / Ingame-Tooltip) anzeigen
+        calAutoLogin = true, -- Kalender nach dem Anmelden (und einmal pro Spieltag) automatisch einlesen und Importfrage stellen
         calLinkShowDays = 60, -- Tage im Voraus, fuer die wiederholende Alarme im Kalender stehen
         calLinkDays = 14, -- Zeitraum (Tage) fuer Alarme aus Kalenderterminen
         calLinkLead = 15, -- Vorlauf (Minuten) fuer Alarme aus Kalendertermine

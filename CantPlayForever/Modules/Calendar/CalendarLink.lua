@@ -475,6 +475,7 @@ end
 -- werden sollen. "Ja" oeffnet die Auswahl in den Optionen; importiert wird nie ohne Auswahl.
 function Clock:AskCalendarImport()
     if self.calLinkAsked or not (self:CalendarImportAvailable() and self.db and self:CalendarModuleOn()) then return end
+    if self.db.profile.calAutoLogin == false then return end -- abgeschaltet: Import nur per Knopf
     if _G.InCombatLockdown and _G.InCombatLockdown() then return false end
     local list = self:CollectCalendarEvents()
     self.calLinkAsked = true

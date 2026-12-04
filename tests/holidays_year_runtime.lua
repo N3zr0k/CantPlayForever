@@ -46,4 +46,12 @@ local running = Clock:GetActiveHolidays()
 assert(#running == 1 and running[1].icon == 1, 'laufendes Fest zeigt das Startsymbol: ' .. tostring(running[1] and running[1].icon))
 assert(Clock:GetBadgeIcon() == 1)
 assert(Clock:AutoScanHolidayYear() == nil)
+-- Abgeschaltet: kein automatisches Einlesen, der Knopf funktioniert weiter
+Clock.holidayYearScanDay, viewed = nil, {}
+Clock.db.profile.calAutoLogin = false
+Clock:AutoScanHolidayYear()
+assert(#viewed == 0 and not Clock.holidayYearScanDay, 'Auto-Einlesen abgeschaltet')
+Clock:ScanHolidayYear()
+assert(#viewed >= 14 and viewed[1] == 202609, 'manuelles Einlesen trotz abgeschaltetem Auto-Einlesen')
+Clock.db.profile.calAutoLogin = nil
 print('Holidays year OK')

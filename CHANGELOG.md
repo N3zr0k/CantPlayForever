@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.6.1] — Latest 1
+- New option in the Calendar tab: "Update calendar automatically at login". When turned off, the addon no longer reads the holidays of the next 12 months after login and once per game day, and no longer asks after login whether calendar events should become alarms. Both still work on request with the buttons in the Calendar options. On by default, so nothing changes unless you turn it off.
+
 ## [0.6.0] — Latest 1
 - New looks for the large clock: choose EllesmereUI or ElvUI for a wide, rectangular digital bar with time, date and the alarm, timer and holiday icons. Width, height and background opacity are adjustable, and the alarm and timer glow works here too.
 - If ElvUI or EllesmereUI is installed, the large clock switches once to the matching look automatically. You can change it afterwards in the options.
