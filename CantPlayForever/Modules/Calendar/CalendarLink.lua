@@ -114,11 +114,11 @@ function Clock:SyncAlarmsToCalendar(force)
         if not alarm.calendarKey and alarm.enabled ~= false and alarm.inCalendar ~= false then
             local title = alarm.name and alarm.name ~= '' and alarm.name or L.ALARM_GENERIC
             -- Zeitbasis des Alarms (Orts- oder Serverzeit): heutiges Datum und Versatz zur Serverzeit
-            local year, month, day = select(3, self:AlarmNow(alarm))
+            local aYear, aMonth, aDay = select(3, self:AlarmNow(alarm))
             local offset = self:AlarmOffset(alarm)
-            for _, ahead in ipairs(self:AlarmAheadDays(alarm, year, month, day)) do
+            for _, ahead in ipairs(self:AlarmAheadDays(alarm, aYear, aMonth, aDay)) do
                 do
-                    local at = date('*t', time({ year = year, month = month, day = day, hour = 12 }) + ahead * 86400)
+                    local at = date('*t', time({ year = aYear, month = aMonth, day = aDay, hour = 12 }) + ahead * 86400)
                     local start = self:ShiftTime({ year = at.year, month = at.month, monthDay = at.day,
                         hour = alarm.hour or 0, minute = alarm.minute or 0 }, -offset)
                     events[#events + 1] = { title = title, eventType = 'OTHER', icon = alarm.calendarIcon == true and ns.AlarmTypeTexture and ns.AlarmTypeTexture(alarm) or nil, description = L.CALLINK_EVENT_DESC,
