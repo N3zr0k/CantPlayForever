@@ -1,7 +1,7 @@
 local ADDON_NAME, ns = ...
 if not ns.Clock then return end
 local Clock, T, Now = ns.Clock, ns.T, ns.Now
-local Broker, DBIcon = ns.Broker, ns.DBIcon
+local Broker = ns.Broker
 
 -- date('*t') legt bei jedem Aufruf eine Tabelle an; Uhr, Zeiger und Tooltip
 -- fragen mehrfach pro Sekunde ab. Daher einmal pro Sekunde zwischenspeichern.
@@ -93,8 +93,8 @@ function Clock:IsSmallClock()
     return self:GetClockDiameter() == SMALL_DIAMETER
 end
 
--- Beide Minimap-Größen haben voneinander unabhängige gespeicherte Positionen.
--- LibDBIcon erhält weiterhin seinen gewohnten Winkel (0° = Osten).
+-- Klein und mittel haben voneinander unabhängige gespeicherte Minimap-Winkel
+-- im LibDBIcon-Format (0° = Osten, gegen den Uhrzeigersinn).
 local DEFAULT_MINIMAP_ANGLES = { [32] = 270, [64] = 90 }
 
 function Clock:SetClockSize(size)
@@ -102,12 +102,14 @@ function Clock:SetClockSize(size)
         and size ~= LARGE_DIAMETER then return end
     local profile = self.db.profile
     local previous = self:GetClockDiameter()
-    if previous == SMALL_DIAMETER or previous == MEDIUM_DIAMETER then
+    -- Nur das kleine LibDBIcon-Symbol schreibt minimap.minimapPos; die mittlere Uhr
+    -- speichert ihren Winkel direkt in minimapPositions[64].
+    if previous == SMALL_DIAMETER then
         profile.minimapPositions[previous] =
             (tonumber(profile.minimap.minimapPos) or DEFAULT_MINIMAP_ANGLES[previous]) % 360
     end
     profile.clockSize = size
-    if size == SMALL_DIAMETER or size == MEDIUM_DIAMETER then
+    if size == SMALL_DIAMETER then
         profile.minimap.minimapPos =
             profile.minimapPositions[size] or DEFAULT_MINIMAP_ANGLES[size]
     end
@@ -125,7 +127,14 @@ function Clock:ResetClockPosition()
     else
         local angle = DEFAULT_MINIMAP_ANGLES[size]
         self.db.profile.minimapPositions[size] = angle
-        self.db.profile.minimap.minimapPos = angle
+        if size == SMALL_DIAMETER then
+            self.db.profile.minimap.minimapPos = angle
+        else
+            -- Mittel: zurück an den Minimap-Kreis (Norden, ohne Y-Versatz).
+            self.db.profile.mediumOnMinimap = true
+            self.db.profile.mediumOffsetY = 0
+            self.db.profile.mediumFree = nil
+        end
     end
     self:UpdateClockPosition()
     self:NotifyOptions()
@@ -226,27 +235,218 @@ function Clock:UpdateClock()
     end
 end
 
--- In klein und mittel bleibt die von LibDBIcon berechnete Minimap-Position
--- der MITTELPUNKT des Kreises. Groß ist davon völlig unabhängig und besitzt
--- einen gespeicherten, frei verschiebbaren UIParent-Anker.
+-- Nur die kleine Uhr ist ein echtes Minimap-Symbol (LibDBIcon, Kind der Minimap).
+-- Mittel und Groß benutzen einen eigenen Rahmen an UIParent (Name ohne "LibDBIcon",
+-- "Button" oder "Minimap"), damit Sammel-Addons für Minimap-Symbole (ButtonBag,
+-- AllInOne o. ä.) die Uhr nicht einsammeln. Die mittlere Uhr kann trotzdem am
+-- Minimap-Kreis einrasten (Option), wird dann aber nur dort verankert, nicht eingehängt.
 local function Clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
 end
 
--- Einrastpunkte: Minimap-Norden (mittlere Größe) und, bei der großen Uhr,
--- oben mittig oder unten rechts. Sonst frei; klein rastet nirgends ein.
+-- Einrastpunkte: am Minimap-Kreis alle 45° (mittlere Größe, Option "am Kreis") und, bei der
+-- großen Uhr, oben mittig oder unten rechts. Sonst frei; klein bleibt LibDBIcon-Symbol.
 local SNAP_MARGIN = 16
 local SNAP_DISTANCE = 40 -- Pixel (groß)
-local SNAP_ANGLE = 8     -- Grad (mittel)
-local MEDIUM_SNAP_ANGLE = 90 -- LibDBIcon: 90° = Norden
+local SNAP_ANGLE = 6     -- Grad (mittel)
+local SNAP_STEP = 45     -- Grad zwischen den Einrastpunkten am Minimap-Kreis
+local CLOCK_FRAME_NAME = 'CantPlayForeverClock'
+local LARGE_SCALE_MIN, LARGE_SCALE_MAX = 0.5, 2
+local MEDIUM_Y_MIN, MEDIUM_Y_MAX = -60, 60
 
-function Clock:SaveFreePosition(centerX, centerY)
+ns.LARGE_SCALE_MIN, ns.LARGE_SCALE_MAX = LARGE_SCALE_MIN, LARGE_SCALE_MAX
+ns.MEDIUM_Y_MIN, ns.MEDIUM_Y_MAX = MEDIUM_Y_MIN, MEDIUM_Y_MAX
+
+-- Skalierung der großen Uhr (1 = 100 %). Alle Teile hängen am Uhr-Rahmen,
+-- deshalb wachsen Ring, Symbole, Leuchten und Schrift über SetScale gemeinsam mit.
+function Clock:GetLargeScale()
+    local p = self.db and self.db.profile
+    return Clamp(tonumber(p and p.largeScale) or 1, LARGE_SCALE_MIN, LARGE_SCALE_MAX)
+end
+
+function Clock:SetLargeScale(value)
+    self.db.profile.largeScale = Clamp(tonumber(value) or 1, LARGE_SCALE_MIN, LARGE_SCALE_MAX)
+    self:UpdateClockPosition()
+    if self.UpdateCoverGlow then self:UpdateCoverGlow() end
+end
+
+-- Mittlere Uhr: am Minimap-Kreis einrasten (Standard) oder frei verschiebbar.
+function Clock:IsMediumOnMinimap()
+    return self.db.profile.mediumOnMinimap ~= false
+end
+
+function Clock:GetMediumOffsetY()
+    return Clamp(tonumber(self.db.profile.mediumOffsetY) or 0, MEDIUM_Y_MIN, MEDIUM_Y_MAX)
+end
+
+function Clock:SetMediumOffsetY(value)
+    self.db.profile.mediumOffsetY = Clamp(math.floor((tonumber(value) or 0) + 0.5), MEDIUM_Y_MIN, MEDIUM_Y_MAX)
+    self:UpdateClockPosition()
+end
+
+-- Winkel in den Optionen: 0° = oben (Norden), im Uhrzeigersinn. Gespeichert wird weiterhin
+-- im LibDBIcon-Format (0° = Osten, gegen den Uhrzeigersinn) in minimapPositions[64].
+function Clock.CompassToMinimapAngle(compass)
+    return (90 - (tonumber(compass) or 0)) % 360
+end
+
+function Clock.MinimapToCompassAngle(angle)
+    return (90 - (tonumber(angle) or 90)) % 360
+end
+
+function Clock:GetMediumAngle()
+    return (tonumber(self.db.profile.minimapPositions[MEDIUM_DIAMETER])
+        or DEFAULT_MINIMAP_ANGLES[MEDIUM_DIAMETER]) % 360
+end
+
+function Clock:GetMediumCompassAngle()
+    return math.floor(Clock.MinimapToCompassAngle(self:GetMediumAngle()) + 0.5) % 360
+end
+
+function Clock:SetMediumCompassAngle(compass)
+    self.db.profile.minimapPositions[MEDIUM_DIAMETER] = Clock.CompassToMinimapAngle(compass)
+    self:UpdateClockPosition()
+    if self.UpdateCoverGlow then self:UpdateCoverGlow() end
+end
+
+-- Rastet auf den nächsten 45°-Punkt ein, wenn der Winkel nah genug daran liegt.
+function Clock.SnapMinimapAngle(angle)
+    local nearest = math.floor(angle / SNAP_STEP + 0.5) * SNAP_STEP
+    if math.abs(angle - nearest) <= SNAP_ANGLE then return nearest % 360 end
+    return angle % 360
+end
+
+-- Mitte eines Rahmens in UIParent-Koordinaten (berücksichtigt eigene Skalierung).
+local function CenterInUIParent(frame)
+    local cx, cy = frame:GetCenter()
+    local scale, parentScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if not cx or not cy or not scale or not parentScale or parentScale <= 0 then return end
+    return cx * scale / parentScale, cy * scale / parentScale
+end
+
+-- Speichert eine freie Position als Anteil der Bildschirmgröße (übersteht Auflösungswechsel).
+-- key: 'freeClock' (groß) oder 'mediumFree' (mittel).
+function Clock:SaveFreePosition(centerX, centerY, key, radiusX, radiusY)
     local width, height = UIParent:GetWidth(), UIParent:GetHeight()
     if not width or not height or width <= 0 or height <= 0 then return end
-    local radiusX, radiusY = self:LargeHalfExtent()
+    if not radiusX then radiusX, radiusY = self:LargeHalfExtent() end
     local x = Clamp(centerX, radiusX, math.max(radiusX, width - radiusX))
     local y = Clamp(centerY, radiusY, math.max(radiusY, height - radiusY))
-    self.db.profile.freeClock = {x = x / width, y = y / height}
+    self.db.profile[key or 'freeClock'] = {x = x / width, y = y / height}
+end
+
+-- Gleiche Kreisberechnung wie LibDBIcon (inkl. eckiger Minimap-Formen), Ergebnis in Minimap-Einheiten.
+local MINIMAP_SHAPES = {
+    ['ROUND'] = {true, true, true, true},
+    ['SQUARE'] = {false, false, false, false},
+    ['CORNER-TOPLEFT'] = {false, false, false, true},
+    ['CORNER-TOPRIGHT'] = {false, false, true, false},
+    ['CORNER-BOTTOMLEFT'] = {false, true, false, false},
+    ['CORNER-BOTTOMRIGHT'] = {true, false, false, false},
+    ['SIDE-LEFT'] = {false, true, false, true},
+    ['SIDE-RIGHT'] = {true, false, true, false},
+    ['SIDE-TOP'] = {false, false, true, true},
+    ['SIDE-BOTTOM'] = {true, true, false, false},
+    ['TRICORNER-TOPLEFT'] = {false, true, true, true},
+    ['TRICORNER-TOPRIGHT'] = {true, false, true, true},
+    ['TRICORNER-BOTTOMLEFT'] = {true, true, false, true},
+    ['TRICORNER-BOTTOMRIGHT'] = {true, true, true, false},
+}
+
+function Clock:MinimapRingOffset(angle)
+    local rad = math.rad(angle)
+    local x, y, q = math.cos(rad), math.sin(rad), 1
+    if x < 0 then q = q + 1 end
+    if y > 0 then q = q + 2 end
+    local shape = type(_G.GetMinimapShape) == 'function' and _G.GetMinimapShape() or 'ROUND'
+    local quad = MINIMAP_SHAPES[shape] or MINIMAP_SHAPES.ROUND
+    local radius = (self.iconLibrary and tonumber(self.iconLibrary.radius)) or 5
+    local w = Minimap:GetWidth() / 2 + radius
+    local h = Minimap:GetHeight() / 2 + radius
+    if quad[q] then return x * w, y * h end
+    local diagW, diagH = math.sqrt(2 * w ^ 2) - 10, math.sqrt(2 * h ^ 2) - 10
+    return math.max(-w, math.min(x * diagW, w)), math.max(-h, math.min(y * diagH, h))
+end
+
+-- Nur bei kleiner Uhr: LibDBIcon-Symbol anlegen (einmal pro Sitzung, nicht rückgängig zu machen).
+-- Wer die mittlere oder große Uhr benutzt, hat damit gar kein LibDBIcon-Symbol.
+function Clock:EnsureMinimapButton()
+    if self.minimapButton then return self.minimapButton end
+    if not self.iconLibrary:IsRegistered('CantPlayForever') then
+        self.iconLibrary:Register('CantPlayForever', self.dataObject, self.db.profile.minimap)
+    end
+    self.minimapButton = self.iconLibrary:GetMinimapButton('CantPlayForever')
+    return self.minimapButton
+end
+
+-- Tooltip-Anker wie bei LibDBIcon (Bildschirmdrittel), aber mit skalierter Uhr.
+local function TooltipAnchors(frame)
+    local x, y = CenterInUIParent(frame)
+    if not x or not y then return 'CENTER' end
+    local hhalf = (x > UIParent:GetWidth() * 2 / 3) and 'RIGHT' or (x < UIParent:GetWidth() / 3) and 'LEFT' or ''
+    local vhalf = (y > UIParent:GetHeight() / 2) and 'TOP' or 'BOTTOM'
+    return vhalf .. hhalf, frame, (vhalf == 'TOP' and 'BOTTOM' or 'TOP') .. hhalf
+end
+
+function Clock:GetHoverTooltip()
+    return (self.iconLibrary and self.iconLibrary.tooltip) or _G.GameTooltip
+end
+
+-- Eigener Uhr-Rahmen für Mittel und Groß; bei Klein liegt er (ohne Maus) auf dem LibDBIcon-Symbol.
+function Clock:CreateClockFrame()
+    if self.clockFrame then return self.clockFrame end
+    local frame = CreateFrame('Button', CLOCK_FRAME_NAME, UIParent)
+    frame.dataObject = self.dataObject
+    frame.isMouseDown = false
+    frame:SetSize(MEDIUM_DIAMETER, MEDIUM_DIAMETER)
+    frame:SetPoint('CENTER', UIParent, 'CENTER', 0, 0)
+    frame:RegisterForClicks('anyUp')
+    frame:RegisterForDrag('LeftButton')
+    frame:SetHighlightTexture(136477) -- Interface\Minimap\UI-Minimap-ZoomButton-Highlight (wie LibDBIcon)
+    frame:SetScript('OnEnter', function(btn)
+        if self.isDragging then return end
+        local obj = btn.dataObject
+        if obj and obj.OnTooltipShow then
+            local tooltip = self:GetHoverTooltip()
+            tooltip:SetOwner(btn, 'ANCHOR_NONE')
+            tooltip:SetPoint(TooltipAnchors(btn))
+            obj.OnTooltipShow(tooltip)
+            tooltip:Show()
+        end
+    end)
+    frame:SetScript('OnLeave', function(btn)
+        self:GetHoverTooltip():Hide()
+        local obj = btn.dataObject
+        if obj and obj.OnLeave then obj.OnLeave(btn) end
+    end)
+    frame:SetScript('OnClick', function(btn, mouse)
+        local obj = btn.dataObject
+        if obj and obj.OnClick then obj.OnClick(btn, mouse) end
+    end)
+    self.clockFrame = frame
+    return frame
+end
+
+function Clock:PlaceMediumOnMinimap(button)
+    local angle = self:GetMediumAngle()
+    local x, y = self:MinimapRingOffset(angle)
+    -- Minimap-Einheiten in Einheiten der Uhr umrechnen (die Minimap kann skaliert sein).
+    local mapScale, ownScale = Minimap:GetEffectiveScale(), button:GetEffectiveScale()
+    local k = (mapScale and ownScale and ownScale > 0) and mapScale / ownScale or 1
+    button:SetPoint('CENTER', Minimap, 'CENTER', x * k, y * k + self:GetMediumOffsetY())
+end
+
+function Clock:PlaceFree(button, key, radiusX, radiusY, scale)
+    local free = self.db.profile[key]
+    local width, height = UIParent:GetWidth(), UIParent:GetHeight()
+    if not width or not height or width <= 0 or height <= 0 then return false end
+    if type(free) ~= 'table' then return false end
+    local cx = (tonumber(free.x) or 0.5) * width
+    local cy = (tonumber(free.y) or 0.5) * height
+    self:SaveFreePosition(cx, cy, key, radiusX, radiusY)
+    free = self.db.profile[key]
+    button:SetPoint('CENTER', UIParent, 'BOTTOMLEFT', free.x * width / scale, free.y * height / scale)
+    return true
 end
 
 function Clock:UpdateClockPosition()
@@ -255,43 +455,74 @@ function Clock:UpdateClockPosition()
     local profile = self.db.profile
     local size = self:GetClockDiameter()
     button:ClearAllPoints()
-    if size == LARGE_DIAMETER then
-        button:SetParent(UIParent)
-        local free = profile.freeClock
-        if type(free) == 'table' and free.snap == 'bottomright' then
-            button:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT', -SNAP_MARGIN, SNAP_MARGIN)
-        elseif type(free) ~= 'table' then
-            -- Frei verschiebbare große Uhr: Standard oben mittig, mit 16px Rand.
-            if self:IsBarClock() then
-                button:SetPoint('TOP', UIParent, 'TOP', 0, -SNAP_MARGIN)
-            else
-                button:SetPoint('TOP', UIParent, 'TOP', 0, -(LARGE_DIAMETER / 2 + SNAP_MARGIN))
-            end
-        else
-            local width, height = UIParent:GetWidth(), UIParent:GetHeight()
-            if not width or not height or width <= 0 or height <= 0 then return end
-            local cx = (tonumber(free.x) or 0.5) * width
-            local cy = (tonumber(free.y) or 0.5) * height
-            self:SaveFreePosition(cx, cy)
-            button:SetPoint('CENTER', UIParent, 'BOTTOMLEFT',
-                profile.freeClock.x * width, profile.freeClock.y * height)
-        end
-    else
-        button:SetParent(Minimap)
+    if size == SMALL_DIAMETER then
+        -- Klein: der Uhr-Rahmen liegt ohne eigene Maus auf dem LibDBIcon-Symbol.
+        local mb = self:EnsureMinimapButton()
+        button:SetScale(1)
+        button:SetParent(mb)
+        button:SetAllPoints(mb)
+        button:EnableMouse(false)
         local angle = (tonumber(profile.minimapPositions[size])
             or DEFAULT_MINIMAP_ANGLES[size]) % 360
         profile.minimap.minimapPos = angle
-        self.iconLibrary:SetButtonToPosition(button, angle)
+        self.iconLibrary:SetButtonToPosition(mb, angle)
+        return
     end
+    button:SetParent(UIParent)
+    button:EnableMouse(true)
+    if self.minimapButton and self.minimapButton:IsShown() then self.minimapButton:Hide() end
+    if size == LARGE_DIAMETER then
+        local scale = self:GetLargeScale()
+        button:SetScale(scale)
+        local free = profile.freeClock
+        if type(free) == 'table' and free.snap == 'bottomright' then
+            button:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT', -SNAP_MARGIN / scale, SNAP_MARGIN / scale)
+        elseif type(free) ~= 'table' then
+            -- Frei verschiebbare große Uhr: Standard oben mittig, mit 16px Rand.
+            if self:IsBarClock() then
+                button:SetPoint('TOP', UIParent, 'TOP', 0, -SNAP_MARGIN / scale)
+            else
+                button:SetPoint('TOP', UIParent, 'TOP', 0, -(LARGE_DIAMETER / 2 + SNAP_MARGIN / scale))
+            end
+        else
+            self:PlaceFree(button, 'freeClock', nil, nil, scale)
+        end
+    else
+        button:SetScale(1)
+        if self:IsMediumOnMinimap() or not self:PlaceFree(button, 'mediumFree',
+            MEDIUM_DIAMETER / 2, MEDIUM_DIAMETER / 2, 1) then
+            self:PlaceMediumOnMinimap(button)
+        end
+    end
+end
+
+-- Wechsel der Option "am Minimap-Kreis": beim Lösen bleibt die Uhr, wo sie gerade ist.
+function Clock:SetMediumOnMinimap(enabled)
+    local profile = self.db.profile
+    if not enabled and self.iconButton and self:GetClockDiameter() == MEDIUM_DIAMETER then
+        local x, y = CenterInUIParent(self.iconButton)
+        if x and y then self:SaveFreePosition(x, y, 'mediumFree', MEDIUM_DIAMETER / 2, MEDIUM_DIAMETER / 2) end
+    end
+    profile.mediumOnMinimap = enabled and true or false
+    self:UpdateClockPosition()
+    if self.UpdateCoverGlow then self:UpdateCoverGlow() end
+    self:NotifyOptions()
 end
 
 function Clock:MoveClockToCursor()
     local px, py = GetCursorPosition()
-    if self:GetClockDiameter() == LARGE_DIAMETER then
+    local size = self:GetClockDiameter()
+    local onRing = size == SMALL_DIAMETER or (size == MEDIUM_DIAMETER and self:IsMediumOnMinimap())
+    if not onRing then
         local scale = UIParent:GetEffectiveScale()
         if not px or not py or not scale or scale <= 0 then return end
         local x = px / scale - (self.dragOffsetX or 0)
         local y = py / scale - (self.dragOffsetY or 0)
+        if size == MEDIUM_DIAMETER then
+            self:SaveFreePosition(x, y, 'mediumFree', MEDIUM_DIAMETER / 2, MEDIUM_DIAMETER / 2)
+            self:UpdateClockPosition()
+            return
+        end
         local width, height = UIParent:GetWidth(), UIParent:GetHeight()
         local radiusX, radiusY = self:LargeHalfExtent()
         local function Near(tx, ty)
@@ -310,28 +541,30 @@ function Clock:MoveClockToCursor()
         if not mx or not my or not px or not py or not scale or scale <= 0 then return end
         px, py = px / scale, py / scale
         local angle = math.deg(math.atan2(py - my, px - mx)) % 360
-        if self:GetClockDiameter() == MEDIUM_DIAMETER then
-            local delta = math.abs((angle - MEDIUM_SNAP_ANGLE + 180) % 360 - 180)
-            if delta <= SNAP_ANGLE then angle = MEDIUM_SNAP_ANGLE end
-        end
-        self.db.profile.minimapPositions[self:GetClockDiameter()] = angle
-        self.db.profile.minimap.minimapPos = angle
+        if size == MEDIUM_DIAMETER then angle = Clock.SnapMinimapAngle(angle) end
+        self.db.profile.minimapPositions[size] = angle
+        if size == SMALL_DIAMETER then self.db.profile.minimap.minimapPos = angle end
     end
     self:UpdateClockPosition()
 end
 
-function Clock:SetupClockDragging()
-    local button = self.iconButton
+function Clock:SetupClockDragging(target)
+    local button = target or self.iconButton
     if not button then return end
+    if not target and self.minimapButton then self:SetupClockDragging(self.minimapButton) end
     button:SetScript('OnDragStart', function(btn)
         btn.isMouseDown = true
         btn:LockHighlight()
+        self.isDragging = true
+        local tooltip = self:GetHoverTooltip()
+        if tooltip then tooltip:Hide() end
         if GameTooltip then GameTooltip:Hide() end
         self.dragOffsetX, self.dragOffsetY = nil, nil
-        if self:GetClockDiameter() == LARGE_DIAMETER then
+        local size = self:GetClockDiameter()
+        if size == LARGE_DIAMETER or (size == MEDIUM_DIAMETER and not self:IsMediumOnMinimap()) then
             local px, py = GetCursorPosition()
             local scale = UIParent:GetEffectiveScale()
-            local cx, cy = btn:GetCenter()
+            local cx, cy = CenterInUIParent(btn)
             if px and py and cx and cy and scale and scale > 0 then
                 self.dragOffsetX = px / scale - cx
                 self.dragOffsetY = py / scale - cy
@@ -343,10 +576,13 @@ function Clock:SetupClockDragging()
         btn:SetScript('OnUpdate', nil)
         btn.isMouseDown = false
         btn:UnlockHighlight()
+        self.isDragging = false
         self.dragOffsetX, self.dragOffsetY = nil, nil
         self:UpdateClockPosition()
         -- Kollision sofort nach Loslassen neu pruefen; keine Tick-Abhaengigkeit.
         if self.UpdateCoverGlow then self:UpdateCoverGlow() end
+        -- Winkel-Schieberegler in den Optionen nachziehen.
+        if self.GetClockDiameter and self:GetClockDiameter() == MEDIUM_DIAMETER then self:NotifyOptions() end
     end)
     if not self.clockPositionEvents then
         local f = CreateFrame('Frame')
@@ -367,13 +603,20 @@ function Clock:ApplyClockArt()
     if not button then return end
     local name = 'CantPlayForever'
     local diameter = self:GetClockDiameter()
-    button:SetScale(1)
     -- Die Uhr soll über den übrigen Minimap-Symbolen liegen (z. B. Fraktions-/Schlachtfeldsymbol).
-    if type(button.SetFixedFrameStrata) == 'function' then button:SetFixedFrameStrata(false) end
-    button:SetFrameStrata('FULLSCREEN')
-    button:SetFrameLevel(200)
-    if type(button.SetFixedFrameStrata) == 'function' then button:SetFixedFrameStrata(true) end
-    if type(button.SetFixedFrameLevel) == 'function' then button:SetFixedFrameLevel(true) end
+    local function Raise(frame, level)
+        if type(frame.SetFixedFrameStrata) == 'function' then frame:SetFixedFrameStrata(false) end
+        if type(frame.SetFixedFrameLevel) == 'function' then frame:SetFixedFrameLevel(false) end
+        frame:SetFrameStrata('FULLSCREEN')
+        frame:SetFrameLevel(level)
+        if type(frame.SetFixedFrameStrata) == 'function' then frame:SetFixedFrameStrata(true) end
+        if type(frame.SetFixedFrameLevel) == 'function' then frame:SetFixedFrameLevel(true) end
+    end
+    local small = diameter == SMALL_DIAMETER
+    local mb = small and self:EnsureMinimapButton() or self.minimapButton
+    if mb then Raise(mb, 200) end
+    -- Klein: Uhr-Rahmen liegt über dem LibDBIcon-Symbol (Zeiger über dessen Scheibe).
+    Raise(button, small and 201 or 200)
 
     if not self.clockFace then
         self.clockFace = button:CreateTexture(nil, 'BACKGROUND')
@@ -408,8 +651,10 @@ function Clock:ApplyClockArt()
         lib:ResetButtonSize(name)
         lib:ResetButtonBorder(name)
         lib:ResetButtonBackground(name)
-        if button.background then button.background:SetVertexColor(0, 0, 0, 1) end -- einfarbig schwarz, ohne Bildstruktur
-        if button.icon then button.icon:Hide() end
+        if mb.background then mb.background:SetVertexColor(0, 0, 0, 1) end -- einfarbig schwarz, ohne Bildstruktur
+        if mb.icon then mb.icon:Hide() end
+        local highlight = mb.GetHighlightTexture and mb:GetHighlightTexture()
+        if highlight then highlight:SetAlpha(1) end
         self:ApplyGlobeMask(false)
         if self.clockRing then self.clockRing:Hide() end
         self.clockFace:Hide()
@@ -424,6 +669,9 @@ function Clock:ApplyClockArt()
         if button.icon then button.icon:Hide() end
         if button.border then button.border:Hide() end
         if button.background then button.background:Hide() end
+        -- Die Balkenform blendet die runde Mouseover-Textur aus; hier wieder zeigen.
+        local highlight = button.GetHighlightTexture and button:GetHighlightTexture()
+        if highlight then highlight:SetAlpha(1) end
         if self:UseBlizzardLook() then
             self.clockFace:SetTexture(ns.GLOBE_TEXTURE)
             self:ApplyGlobeMask(true, diameter)
@@ -445,9 +693,12 @@ end
 
 function Clock:RefreshDisplay()
     if not self.db then return end
+    local hidden = self.db.profile.minimap.hide
+    local small = self:GetClockDiameter() == SMALL_DIAMETER
+    if small then self:EnsureMinimapButton() end
     if self.iconLibrary:IsRegistered('CantPlayForever') then
         self.iconLibrary:Refresh('CantPlayForever', self.db.profile.minimap)
-        if self.db.profile.minimap.hide then
+        if hidden or not small then
             self.iconLibrary:Hide('CantPlayForever')
         else
             self.iconLibrary:Show('CantPlayForever')
@@ -455,6 +706,8 @@ function Clock:RefreshDisplay()
     end
     self:InvalidateClockText()
     self:ApplyClockArt()
+    -- Klein: der Rahmen hängt am Symbol und folgt dessen Sichtbarkeit.
+    if small then self.iconButton:Show() else self.iconButton:SetShown(not hidden) end
     self:SetupClockDragging()
     if self.ApplyBlizzardClock then self:ApplyBlizzardClock() end -- Blizzard-Uhr folgt dem Zustand unserer Uhr
     if self.RefreshGlow then self:RefreshGlow() end
@@ -508,8 +761,9 @@ Clock:RegisterModule({
                 self.hoverTimerLine = nil
             end,
         })
-        DBIcon:Register('CantPlayForever', self.dataObject, self.db.profile.minimap)
-        self.iconButton = DBIcon:GetMinimapButton('CantPlayForever')
+        -- Eigener Uhr-Rahmen; das LibDBIcon-Symbol entsteht nur bei kleiner Uhr.
+        self.iconButton = self:CreateClockFrame()
+        if self:GetClockDiameter() == SMALL_DIAMETER then self:EnsureMinimapButton() end
         self:SetupClockDragging()
         self:ApplyClockArt()
     end,

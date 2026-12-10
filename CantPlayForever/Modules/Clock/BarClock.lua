@@ -49,13 +49,15 @@ function Clock:GetBarSize()
         Clamp(tonumber(profile.barHeight) or 44, 28, 80)
 end
 
--- Halbe Breite/Höhe der großen Uhr (Rand- und Einrastabstände).
+-- Halbe Breite/Höhe der großen Uhr in UIParent-Pixeln (Rand- und Einrastabstände),
+-- einschließlich der eingestellten Skalierung der großen Uhr.
 function Clock:LargeHalfExtent()
+    local scale = self.GetLargeScale and self:GetLargeScale() or 1
     if self:IsBarClock() then
         local width, height = self:GetBarSize()
-        return width / 2, height / 2
+        return width / 2 * scale, height / 2 * scale
     end
-    return LARGE_DIAMETER / 2, LARGE_DIAMETER / 2
+    return LARGE_DIAMETER / 2 * scale, LARGE_DIAMETER / 2 * scale
 end
 
 -- Erkennt ElvUI / EllesmereUI und stellt einmalig die große Uhr im passenden Stil ein.

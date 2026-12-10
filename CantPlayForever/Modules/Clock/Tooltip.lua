@@ -120,6 +120,22 @@ local function AddHint(tooltip, text)
     end
 end
 
+-- Heutiges Datum (gleiche Zeitbasis wie die Uhr: Orts- oder Serverzeit), z. B. "Donnerstag, 10.12.2026".
+function Clock:FormatTooltipDate()
+    if not self.GetToday then return nil end
+    local weekday, year, month, day = self:GetToday()
+    if not (weekday and year and month and day) then return nil end
+    local names = _G.CALENDAR_WEEKDAY_NAMES
+    local name = names and names[weekday] or date('%A')
+    local locale = (_G.GetLocale and GetLocale()) or 'enUS'
+    if locale == 'enUS' then
+        return string.format('%s, %02d/%02d/%04d', name, month, day, year)
+    elseif locale == 'frFR' then
+        return string.format('%s %02d/%02d/%04d', name, day, month, year)
+    end
+    return string.format('%s, %02d.%02d.%04d', name, day, month, year)
+end
+
 function Clock:BuildHoverTooltip(tooltip)
     -- Der Tooltip gehoert LibDBIcon und wird auch von anderen Addons benutzt.
     -- Nach Shift-/Reiterwechsel keine alte Info-Textur stehen lassen.
@@ -130,6 +146,10 @@ function Clock:BuildHoverTooltip(tooltip)
     self.hoverClockLine = tooltip:NumLines() + 1
     tooltip:AddDoubleLine(L.CLOCK_LABEL, self:FormatTooltipTime(),
         1, 0.82, 0.25, 1, 1, 1)
+    local today = self:FormatTooltipDate()
+    if today then
+        tooltip:AddDoubleLine(L.DATE_LABEL or 'Date', today, 1, 0.82, 0.25, 1, 1, 1)
+    end
 
     -- Laufender Timer direkt an der Uhrzeit: vor Sessions und /played.
     self.hoverTimerLine = nil
@@ -246,7 +266,9 @@ function Clock:BuildHoverTooltip(tooltip)
     AddHint(tooltip, L.CTRL_LEFT)
     AddHint(tooltip, L.STOPWATCH_HINT)
     AddHint(tooltip, L.BLIZZARD_CLOCK_HINT)
-    AddHint(tooltip, self:GetClockDiameter() == 95 and L.DRAG_FREE or L.DRAG_MINIMAP)
+    local size = self:GetClockDiameter()
+    local free = size == 95 or (size == 64 and self.IsMediumOnMinimap and not self:IsMediumOnMinimap())
+    AddHint(tooltip, free and L.DRAG_FREE or L.DRAG_MINIMAP)
     if self.coverName then
         -- LibDBIcon-Symbole heißen "LibDBIcon10_<Addon>"; angezeigt wird nur der Addon-Name.
         local shown = tostring(self.coverName):gsub('^LibDBIcon%d*_', '')
@@ -255,11 +277,16 @@ function Clock:BuildHoverTooltip(tooltip)
     end
 end
 
+-- Gehört der Tooltip zur Uhr (eigener Rahmen oder kleines Minimap-Symbol)?
+function Clock:IsClockTooltipOwner(owner)
+    return owner ~= nil and (owner == self.iconButton or owner == self.minimapButton)
+end
+
 function Clock:UpdateHoverTooltip()
     local tooltip = self.hoverTooltip
     if not tooltip or not tooltip.IsShown or not tooltip:IsShown() then return end
     -- LibDBIconTooltip ist gemeinsam mit anderen Addons nutzbar.
-    if tooltip.GetOwner and tooltip:GetOwner() ~= self.iconButton then return end
+    if tooltip.GetOwner and not self:IsClockTooltipOwner(tooltip:GetOwner()) then return end
     local signature = self:TooltipSignature()
     if signature ~= self.hoverSignature then
         tooltip:ClearLines()

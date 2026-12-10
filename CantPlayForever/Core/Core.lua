@@ -92,6 +92,7 @@ local TUNE_DEFAULTS = {
     HOLIDAY_ICON_SIZE = 28, HOLIDAY_FRAME_SIZE = 53,             -- Symbol und Rahmen (Bibliothekseinheiten)
     HOLIDAY_ICON_R = 1, HOLIDAY_ICON_G = 1, HOLIDAY_ICON_B = 1, HOLIDAY_ICON_DESAT = 0, HOLIDAY_ICON_CROP = 0.08, HOLIDAY_TIP_ICON_SIZE = 24, HOLIDAY_TIP_ICON_Y = -5, HOLIDAY_MASK_SIZE = 22, HOLIDAY_GENERIC_ICON = 'Interface\\Icons\\INV_Misc_Note_01', -- allgemeines Kalender-Symbol
     HOLIDAY_ICON_ROUND = 1, -- Symbolgroesse im Tooltip (Pixel)
+    HOLIDAY_BG_SIZE = 21, -- schwarze Scheibe hinter dem Fest-/Kalendersymbol (Bibliothekseinheiten)
     HOLIDAY_ICON_X = 0, HOLIDAY_ICON_Y = 0, HOLIDAY_CROP_X = 0, HOLIDAY_CROP_Y = 0,
     HOLIDAY_OVERLAY_SIZE = 67, HOLIDAY_OVERLAY_X = -3, HOLIDAY_OVERLAY_Y = 0, HOLIDAY_OVERLAY_ALPHA = 1, -- Fest-Dekoration um die Uhr (Bibliothekseinheiten) -- Originalfarbe des Fest-Symbols
 }
@@ -165,6 +166,9 @@ local DEFAULTS = {
         barWidth = 220, -- Balkenform: Breite, Höhe (UI-Pixel) und Deckkraft des Hintergrunds (%)
         barHeight = 44,
         barOpacity = 60,
+        largeScale = 1, -- große Uhr: Skalierung (0,5 bis 2) inkl. Ring, Symbolen und Leuchten
+        mediumOnMinimap = true, -- mittlere Uhr: am Minimap-Kreis einrasten (sonst frei verschiebbar)
+        mediumOffsetY = 0, -- mittlere Uhr am Kreis: senkrechter Versatz in Pixeln
         use24Hour = true,
         -- Größe in UI-Pixeln. Alte Profile mit smallClock=true starten bei 32px.
         -- clockSize bleibt ohne Default, damit alte smallClock-Profile migriert werden.

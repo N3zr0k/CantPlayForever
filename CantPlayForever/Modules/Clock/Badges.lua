@@ -23,6 +23,9 @@ local BADGE_ICONS = {
     holiday = 'Interface\\Icons\\INV_Misc_QuestionMark', -- wird mit dem Symbol des Festes ersetzt
 }
 local LIB_BORDER = 136430 -- Interface\Minimap\MiniMap-TrackingBorder
+-- Mitte der Rahmenöffnung relativ zur Badge-Mitte (Bibliothekseinheiten): Rahmen oben links bei
+-- (-15.5|14.5), Öffnung wie bei LibDBIcon 20 px groß bei (7|-5) -> Mitte (17|-15) im Rahmen.
+local OPEN_X, OPEN_Y = 1.5, -0.5
 
 function Clock:CreateTimerBadge(key, parent)
     local frame = CreateFrame('Frame', nil, parent or self.iconButton)
@@ -34,6 +37,17 @@ function Clock:CreateTimerBadge(key, parent)
     border:SetTexture(LIB_BORDER)
     frame.border = border
     if key == 'holiday' then
+        -- Schwarze, runde Scheibe in der Rahmenöffnung: Fest-/Kalendersymbole mit transparenten
+        -- Stellen stehen so nicht mehr direkt vor Uhr oder Minimap.
+        local bg = frame:CreateTexture(nil, 'BACKGROUND')
+        bg:SetColorTexture(0, 0, 0, 1)
+        if type(frame.CreateMaskTexture) == 'function' and type(bg.AddMaskTexture) == 'function' then
+            local bgMask = frame:CreateMaskTexture()
+            bgMask:SetTexture('Interface\\CharacterFrame\\TempPortraitAlphaMask', 'CLAMPTOBLACKADDITIVE', 'CLAMPTOBLACKADDITIVE')
+            bgMask:SetAllPoints(bg)
+            bg:AddMaskTexture(bgMask)
+        end
+        frame.bg = bg
         -- Runde Maske: manche Fest-Symbole sind eckig
         if type(frame.CreateMaskTexture) == 'function' and type(icon.AddMaskTexture) == 'function' then
             local mask = frame:CreateMaskTexture()
@@ -80,7 +94,9 @@ function Clock:LayoutTimerBadge(frame, spec, scale, anchor)
         -- Kreis fester Groesse um das Bild: alles ausserhalb ist weg (kleiner als die Rahmenoeffnung waehlen)
         local maskSize = value('HOLIDAY_MASK_SIZE') * f
         mask:ClearAllPoints()
-        mask:SetPoint('CENTER', frame.icon, 'CENTER', 0, 0)
+        -- Kreis sitzt fest in der Rahmenöffnung (nicht am verschobenen Bild): sonst rutscht der
+        -- sichtbare Ausschnitt mit HOLIDAY_ICON_X/Y aus dem Ring heraus.
+        mask:SetPoint('CENTER', frame, 'CENTER', OPEN_X * f * k, OPEN_Y * f * k)
         mask:SetSize(maskSize, maskSize)
         local round = T.HOLIDAY_ICON_ROUND == 1 and maskSize > 0 -- Kreisgroesse 0 = nicht beschneiden
         if round and not frame.roundApplied then
@@ -92,6 +108,14 @@ function Clock:LayoutTimerBadge(frame, spec, scale, anchor)
     frame.border:SetSize(frameSize, frameSize)
     frame.border:ClearAllPoints()
     frame.border:SetPoint('TOPLEFT', frame, 'CENTER', -15.5 * f * k, 14.5 * f * k)
+    if frame.bg then
+        -- Öffnung des Bibliotheksrahmens (wie LibDBIcon: Hintergrund 20/21 px bei 7|-5 im Rahmen).
+        local bgSize = (T.HOLIDAY_BG_SIZE or 21) * f * k
+        frame.bg:SetSize(bgSize, bgSize)
+        frame.bg:ClearAllPoints()
+        frame.bg:SetPoint('CENTER', frame, 'CENTER', OPEN_X * f * k, OPEN_Y * f * k)
+        frame.bg:Show()
+    end
     -- Symbolfarbe je Symbol (TIMER_ICON_* bzw. ALARM_ICON_*; 1/1/1 = Originalfarbe)
     prefix = prefix .. 'ICON_'
     if spec.key == 'alarm' and self:CountArmedAlarms() > 0 then

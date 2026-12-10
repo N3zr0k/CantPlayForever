@@ -61,7 +61,7 @@ function Clock:UpdateAnalogBig()
     local small = diameter <= SMALL_DIAMETER
     -- Klein: Standard-Minimap-Rahmen der Bibliothek; Zifferblatt und Zeiger passen auf dessen
     -- dunkle Scheibe (button.background, Feinlage T.SMALL_DX/DY).
-    local backdrop = small and self.iconButton.background
+    local backdrop = small and (self.minimapButton or self.iconButton).background
     local dialSize = diameter
     local radius = diameter * HAND_FRACTION
     analog.frame:Show()

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.2] — Latest 1
+- The clock tooltip now shows today's date below the time (local or server time, matching the clock).
+
+## [0.7.1] — Latest 1
+- The calendar (holiday) icon at the clock now has a black background, so it stays readable over the clock face and the minimap.
+- Fixed the holiday picture inside the calendar (holiday) icon at the clock not sitting centered in its round frame.
+
+## [0.7.0] — Latest 1
+- The medium clock is no longer a minimap button. It now uses its own frame, so minimap button collectors (ButtonBag, AllInOne and similar) no longer pick it up. Only the small clock stays a regular minimap button.
+- New option for the medium clock: "Snap to the minimap ring". When on, the clock sits on the minimap ring; dragging moves it along the ring and it snaps at every 45°. Two new sliders set the position on the ring in degrees (0° = top, clockwise) and a vertical offset. When off, you can drag the medium clock anywhere on the screen.
+- New slider for the large clock: "Large clock size" (50 % to 200 %). Ring, icons, glow and holiday decoration scale along with it.
+
 ## [0.6.3] — Latest 1
 - New option per alarm: "Use server time". The chosen time then counts as server time, so the alarm rings when the server clock shows it, without converting it yourself. The clock keeps showing your local time; in the alarm list and the clock tooltip such alarms are marked "(Server)". Only matters while the clock shows local time.
 
