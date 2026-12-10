@@ -11,7 +11,9 @@ local alarms = {
 }
 local offset = 3600 -- lokal = Server + 1 Stunde
 local Clock = {IsModuleEnabled = function() return true end, db = {profile = {alarms = alarms}},
-    GetToday = function() return 1, 2026, 10, 18 end, OpenSettings = function(_, page) settings = page end, LocalOffset = function() return offset end}
+    GetToday = function() return 1, 2026, 10, 18 end, OpenSettings = function(_, page) settings = page end, LocalOffset = function() return offset end,
+    AlarmNow = function(self, alarm) return 0, 0, 2026, 10, 18 end,
+    AlarmOffset = function(self, alarm) return alarm.serverTime and 0 or offset end}
 function Clock:ShiftTime(t, delta)
     local at = date('*t', time({year = t.year, month = t.month, day = t.monthDay, hour = t.hour, min = t.minute}) + delta)
     return {year = at.year, month = at.month, monthDay = at.day, hour = at.hour, minute = at.min}
@@ -61,6 +63,12 @@ Clock.GetAlarmEffectOverride = function(_, alarm) return alarm.customEffect and 
 Clock.GetEffectColorHex = function() return 'ff8000' end
 assert(C_Calendar.GetDayEvent(0, 20, 2).title == '|cffff8000Raid|r', 'Alarmfarbe im Titel')
 alarms[1].customEffect = nil
+
+-- Alarm in Serverzeit: keine Umrechnung, 19:30 Server bleibt 19:30 im (Server-)Kalender
+alarms[1].serverTime = true
+assert(C_Calendar.GetDayEvent(0, 20, 2).startTime.hour == 20, 'Serverzeit-Alarm: Kalender zeigt Ortszeit 20:30')
+assert(Clock:AlarmCalendarEvents(2026, 10, 20)[1].startTime.hour == 19, 'Serverzeit-Alarm: Termin um 19:30 Serverzeit')
+alarms[1].serverTime = nil
 
 -- Tageswechsel durch die Zeitzone: 00:30 Ortszeit am 20.10. ist 23:30 Serverzeit am 19.10.
 alarms[1].hour, alarms[1].minute = 0, 30

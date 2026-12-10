@@ -59,3 +59,6 @@ L.ALARM_TYPE_EVENT = 'Événement'
 L.ALARM_TYPE_REMINDER = 'Rappel'
 L.ALARM_CUSTOM_EFFECT = 'Effet visuel personnalisé'
 L.ALARM_CUSTOM_EFFECT_DESC = 'Couleur, animation, durée et opacité propres à cette alarme. L’activation globale des effets reste prioritaire.'
+L.ALARM_SERVER_TIME = "Utiliser l'heure du serveur"
+L.ALARM_SERVER_TIME_DESC = "L'heure choisie est l'heure du serveur : l'alarme sonne lorsque l'horloge du serveur l'affiche, sans conversion de votre part. L'horloge continue d'afficher votre heure locale. N'a d'effet que si l'horloge affiche l'heure locale."
+L.ALARM_SERVER_TAG = '(Serveur)'

@@ -102,18 +102,20 @@ function Clock:SyncAlarmsToCalendar(force)
             local days = {}
             for wday = 1, 7 do days[wday] = alarm.days and alarm.days[wday] and 1 or 0 end
             parts[#parts + 1] = table.concat({ alarm.uid or alarm.id or 0, alarm.hour or 0, alarm.minute or 0, alarm.name or '',
-                alarm.alarmType or '', tostring(alarm.calendarIcon), alarm.year or 0, alarm.month or 0, alarm.day or 0, tostring(alarm.everyMonth), tostring(alarm.everyYear),
+                alarm.alarmType or '', tostring(alarm.calendarIcon), tostring(self:AlarmOnServerTime(alarm)), alarm.year or 0, alarm.month or 0, alarm.day or 0, tostring(alarm.everyMonth), tostring(alarm.everyYear),
                 table.concat(days) }, ',')
         end
     end
     local signature = table.concat(parts, ';')
     if signature == self.calLinkSignature and not force then return end
     self.calLinkSignature = signature
-    local offset = self:LocalOffset()
     local events = {}
     for _, alarm in ipairs(profile.alarms) do
         if not alarm.calendarKey and alarm.enabled ~= false and alarm.inCalendar ~= false then
             local title = alarm.name and alarm.name ~= '' and alarm.name or L.ALARM_GENERIC
+            -- Zeitbasis des Alarms (Orts- oder Serverzeit): heutiges Datum und Versatz zur Serverzeit
+            local year, month, day = select(3, self:AlarmNow(alarm))
+            local offset = self:AlarmOffset(alarm)
             for _, ahead in ipairs(self:AlarmAheadDays(alarm, year, month, day)) do
                 do
                     local at = date('*t', time({ year = year, month = month, day = day, hour = 12 }) + ahead * 86400)

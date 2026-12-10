@@ -10,7 +10,9 @@ local Clock = {IsModuleEnabled = function() return true end, db = {profile = {al
     GuardedTick = function(_, _, fn) fn() end, GetToday = function() return 1, 2026, 10, 18 end,
     SetAlarmCustomEffect = function(_, alarm, on) alarm.customEffect = on; alarm.effect = {} end,
     SetEffectSettingForConfig = function(_, _, config, field, r, g, b) config[field] = {r, g, b} end,
-    AlarmRunsToday = function(_, alarm) return alarm.day == 18 end, Print = function() end}
+    AlarmRunsToday = function(_, alarm) return alarm.day == 18 end,
+    AlarmNow = function(self) return 0, 0, select(2, self:GetToday()) end,
+    AlarmOffset = function(self) return self:LocalOffset() end, AlarmOnServerTime = function() return false end, Print = function() end}
 local ns = {Clock = Clock, T = {}, L = {ALARM_GENERIC = 'Alarm', CALLINK_TAB = 'CC', CALENDAR_TAB = 'Kalender', CALLINK_IMPORTED = '%d', CALLINK_REMOVED_TAG = 'Im Kalender gelöscht', CALLINK_REMOVED_ALARM = 'Alarm wird gelöscht', CALLINK_REMOVED_DONE = '%d', CALLINK_INSTALLED = 'CC installiert', CALLINK_INFO = 'Text', CALLINK_SERVER_TIME = 'Serverzeit', CALLINK_LOCAL_TIME = 'Ortszeit', CALLINK_ALARM_AT = 'Alarm am', CALLINK_TYPE_OTHER = 'Sonstiges', CALLINK_TYPE_RAID = 'Raid', CALLINK_UPDATE = 'Aktualisierung', CALLINK_CHANGE_START = 'Beginn', CALLINK_CHANGE_END = 'Ende', CALLINK_CHANGE_KIND = 'Art', CALLINK_TYPE_MEETING = 'Treffen'},
     Now = function() return 1800000000 end,
     AlarmRunsOnDay = function(alarm, ahead, year, month, day)

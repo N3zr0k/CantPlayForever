@@ -26,7 +26,7 @@ local ConfirmDelete = function() return ns.ConfirmDelete() end
 local draftOpen = false -- Anlege-Maske aufgeklappt
 local draft = {alarmHour = 19, alarmMinute = 0, alarmName = '', days = {true, true, true, true, true, true, true},
     everyMonth = true, everyYear = true, repeating = false, alarmType = 'alarm', customEffect = false, inCalendar = true,
-    calendarIcon = false}
+    calendarIcon = false, serverTime = false}
 
 local DAY_ORDER = {2, 3, 4, 5, 6, 7, 1} -- Mo..So (WoW: 1 = Sonntag)
 
@@ -190,6 +190,28 @@ local function ScheduleText(alarm)
     return text
 end
 
+-- Haken "Serverzeit": die gewählte Uhrzeit gilt in Serverzeit, die Uhr zeigt weiter Ortszeit.
+-- Bei Serverzeit-Anzeige ist das ohnehin so; dann ausgegraut.
+local function ServerTimeArg(target, order, onChange)
+    return {
+        type = 'toggle', name = L.ALARM_SERVER_TIME, desc = L.ALARM_SERVER_TIME_DESC, order = order, width = 'full',
+        disabled = function() return Clock.db.profile.useLocalTime ~= true end,
+        get = function() return target.serverTime == true end,
+        set = function(_, value)
+            target.serverTime = value == true
+            if onChange then onChange() end
+        end,
+    }
+end
+
+-- Uhrzeit für die Zeile, mit Hinweis "Server", wenn der Alarm in Serverzeit klingelt.
+local function AlarmTimeText(alarm)
+    local text = string.format('%02d:%02d', alarm.hour or 0, alarm.minute or 0)
+    if Clock:AlarmOnServerTime(alarm) then text = text .. ' ' .. L.ALARM_SERVER_TAG end
+    return text
+end
+ns.AlarmTimeText = AlarmTimeText
+
 local function AlarmArgs()
     local args = {
         hour = {
@@ -226,6 +248,7 @@ local function AlarmArgs()
             get = function() return draft.calendarIcon == true end,
             set = function(_, value) draft.calendarIcon = value end,
         },
+        serverTime = ServerTimeArg(draft, 4.18),
         add = {
             type = 'execute', name = L.ADD_ALARM, order = 6,
             func = function()
@@ -249,6 +272,7 @@ local function AlarmArgs()
                     alarmType = draft.alarmType or 'alarm',
                     inCalendar = draft.inCalendar ~= false,
                     calendarIcon = draft.calendarIcon == true,
+                    serverTime = draft.serverTime == true,
                     customEffect = draft.customEffect == true,
                     effect = draft.effect and CopyTable(draft.effect) or nil,
                 })
@@ -268,7 +292,7 @@ local function AlarmArgs()
     -- Anlege-Maske: zugeklappt nur ein Button, aufgeklappt eine Box mit Rahmen
     local box = {}
     for key in pairs(args) do
-        if key == 'hour' or key == 'minute' or key == 'message' or key == 'alarmType' or key == 'add'
+        if key == 'hour' or key == 'minute' or key == 'message' or key == 'alarmType' or key == 'add' or key == 'serverTime'
             or key:find('^draft_') then
             box[key], args[key] = args[key], nil
         end
@@ -301,8 +325,7 @@ local function AlarmArgs()
             type = 'description', order = base + 3, width = 2.5, fontSize = 'medium',
             name = function()
                 local label = ns.AlarmDisplayName(current, L.ALARM_GENERIC, 15)
-                local text = string.format('%s - %02d:%02d - %s', label,
-                    current.hour, current.minute, ScheduleText(current))
+                local text = string.format('%s - %s - %s', label, AlarmTimeText(current), ScheduleText(current))
                 text = '  ' .. text -- kleiner Abstand zum Mülleimer
                 local effect = Clock:GetAlarmEffectOverride(current)
                 if effect then
@@ -351,6 +374,7 @@ local function AlarmArgs()
                 get = function() return current.minute end,
                 set = function(_, value) current.minute = value Clock:NotifyOptions() end,
             },
+            serverTime = ServerTimeArg(current, 4.18, function() Clock:NotifyOptions() end),
             message = {
                 type = 'input', name = L.ALARM_MESSAGE, order = 4, width = 1.7,
                 get = function() return current.name end,

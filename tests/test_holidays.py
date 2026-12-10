@@ -97,6 +97,12 @@ class HolidayTests(unittest.TestCase):
         result = subprocess.run([lua, 'tests/syntax_check.lua', *files], cwd=ROOT, capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_game_calendar_hook_not_every_frame(self):
+        text = (ADDON / 'Modules' / 'Calendar' / 'Holidays.lua').read_text(encoding='utf-8')
+        self.assertNotIn("HookScript('OnUpdate', ExtendGameCalendarTooltip)", text)
+        self.assertIn("hooksecurefunc('GameTime_UpdateTooltip', ExtendGameCalendarTooltip)", text)
+        self.assertIn('if count == extendedLines then return end', text)
+
 
 if __name__ == '__main__':
     unittest.main()

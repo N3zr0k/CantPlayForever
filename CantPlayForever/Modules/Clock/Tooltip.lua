@@ -221,7 +221,7 @@ function Clock:BuildHoverTooltip(tooltip)
         tooltip:AddLine(' ')
         tooltip:AddLine(L.ARMED_HEADER, .35, 1, .35)
         for _, alarm in ipairs(active) do
-            tooltip:AddDoubleLine(string.format('%02d:%02d', alarm.hour, alarm.minute),
+            tooltip:AddDoubleLine(ns.AlarmTimeText and ns.AlarmTimeText(alarm) or string.format('%02d:%02d', alarm.hour, alarm.minute),
                 (function()
                     local name = ns.AlarmDisplayName(alarm, L.ALARM_FALLBACK, 14)
                     local override = self:GetAlarmEffectOverride(alarm)

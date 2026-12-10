@@ -511,15 +511,22 @@ Clock:RegisterModule({ id = 'calendar',
 -- Tooltip am Ingame-Kalendersymbol (Minimap): wird nur erweitert, nie ersetzt. Zeigt immer alle
 -- heutigen Eintraege und das naechste Fest, unabhaengig von den Einstellungen an der Uhr;
 -- nur das Modul Kalender muss eingeschaltet sein.
+local extendedLines -- Zeilenzahl nach unserer letzten Ergaenzung (schneller Test im OnUpdate)
 local function ExtendGameCalendarTooltip()
     local tip, button = _G.GameTooltip, _G.GameTimeFrame
-    if not (tip and button and tip.GetOwner and tip:GetOwner() == button and Clock:CalendarModuleOn()) then return end
-    for index = 1, tip:NumLines() do
+    if not (tip and button and tip.GetOwner and tip:GetOwner() == button and Clock:CalendarModuleOn()) then
+        extendedLines = nil
+        return
+    end
+    local count = tip:NumLines()
+    if count == extendedLines then return end -- unveraendert seit unserer Ergaenzung
+    for index = 1, count do
         local line = _G['GameTooltipTextLeft' .. index]
-        if line and line:GetText() == ns.L.CALENDAR_TAB then return end -- schon ergaenzt
+        if line and line:GetText() == ns.L.CALENDAR_TAB then extendedLines = count return end -- schon ergaenzt
     end
     Clock:AddCalendarLines(tip, 'game')
     tip:Show() -- Groesse an die neuen Zeilen anpassen
+    extendedLines = tip:NumLines()
 end
 
 function Clock:HookGameCalendar()
@@ -527,8 +534,17 @@ function Clock:HookGameCalendar()
     if self.gameCalendarHooked or not button or not button.HookScript then return end
     self.gameCalendarHooked = true
     button:HookScript('OnEnter', ExtendGameCalendarTooltip)
-    -- Blizzard baut den Tooltip bei OnUpdate/OnEvent neu auf: unsere Zeilen danach wieder anhaengen
-    button:HookScript('OnUpdate', ExtendGameCalendarTooltip)
+    -- Blizzard baut den Tooltip bei OnUpdate/OnEvent neu auf: unsere Zeilen danach wieder anhaengen.
+    -- Im OnUpdate kostet das nur einen Besitzer- und Zeilenzahl-Vergleich; die Zeilen werden nur
+    -- durchsucht bzw. neu angehaengt, wenn Blizzard den Tooltip wirklich neu aufgebaut hat.
+    button:HookScript('OnUpdate', function()
+        local tip = _G.GameTooltip
+        if tip and tip.GetOwner and tip:GetOwner() == button then
+            ExtendGameCalendarTooltip()
+        else
+            extendedLines = nil
+        end
+    end)
     button:HookScript('OnEvent', ExtendGameCalendarTooltip)
     if type(_G.GameTime_UpdateTooltip) == 'function' and _G.hooksecurefunc then
         _G.hooksecurefunc('GameTime_UpdateTooltip', ExtendGameCalendarTooltip)

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.3] — Latest 1
+- New option per alarm: "Use server time". The chosen time then counts as server time, so the alarm rings when the server clock shows it, without converting it yourself. The clock keeps showing your local time; in the alarm list and the clock tooltip such alarms are marked "(Server)". Only matters while the clock shows local time.
+
+## [0.6.2] — Latest 1
+- Better performance while the mouse is over the minimap calendar button: the extended calendar tooltip is no longer rebuilt every frame.
+
 ## [0.6.1] — Latest 1
 - New option in the Calendar tab: "Update calendar automatically at login". When turned off, the addon no longer reads the holidays of the next 12 months after login and once per game day, and no longer asks after login whether calendar events should become alarms. Both still work on request with the buttons in the Calendar options. On by default, so nothing changes unless you turn it off.
 

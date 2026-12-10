@@ -95,18 +95,43 @@ end
 
 ns.AlarmRunsOnDay = RunsOnDay
 
-function Clock:AlarmRunsToday(alarm)
+-- Option je Alarm "Serverzeit": Stunde und Minute (und der Tag) gelten in Serverzeit, auch wenn die
+-- Uhr Ortszeit zeigt. Bei Serverzeit-Anzeige ist das ohnehin die Zeitbasis.
+function Clock:AlarmOnServerTime(alarm)
+    return type(alarm) == 'table' and alarm.serverTime == true and self.db.profile.useLocalTime == true
+end
+
+-- Jetzt in der Zeitbasis des Alarms: Stunde, Minute, Jahr, Monat, Tag.
+function Clock:AlarmNow(alarm)
+    if self:AlarmOnServerTime(alarm) and _G.GetGameTime then
+        local hour, minute = GetGameTime()
+        local c = _G.C_DateAndTime and C_DateAndTime.GetCurrentCalendarTime and C_DateAndTime.GetCurrentCalendarTime()
+        if c and c.year then return hour, minute, c.year, c.month, c.monthDay end
+        local _, year, month, day = self:GetToday()
+        return hour, minute, year, month, day
+    end
+    local hour, minute = self:GetHourMinute()
     local _, year, month, day = self:GetToday()
+    return hour, minute, year, month, day
+end
+
+-- Versatz der Alarmzeit zur Serverzeit in Sekunden (für den Kalender): 0 bei Serverzeit-Alarmen.
+function Clock:AlarmOffset(alarm)
+    if self:AlarmOnServerTime(alarm) or not self.LocalOffset then return 0 end
+    return self:LocalOffset()
+end
+
+function Clock:AlarmRunsToday(alarm)
+    local _, _, year, month, day = self:AlarmNow(alarm)
     return RunsOnDay(alarm, 0, year, month, day)
 end
 
 -- Minuten bis zum nächsten Auftreten (ab jetzt). justArmed: eine Auslösung in dieser Minute zählt nicht.
 -- Nie wieder auftretende Alarme (Datum in der Vergangenheit) liefern eine sehr große Zahl (ganz hinten).
 function Clock:AlarmMinutesUntil(alarm, justArmed)
-    local hour, minute = self:GetHourMinute()
+    local hour, minute, year, month, day = self:AlarmNow(alarm)
     local nowOfDay = hour * 60 + minute
     local target = (tonumber(alarm.hour) or 0) * 60 + (tonumber(alarm.minute) or 0)
-    local _, year, month, day = self:GetToday()
     local horizon = 400
     if alarm.everyMonth and alarm.everyYear then horizon = HasDays(alarm) and 7 or 31 end
     for offset = 0, horizon do
@@ -212,16 +237,16 @@ end
 
 function Clock:CheckAlarms()
     if not self:IsModuleEnabled('alarms') then return end
-    local hour, minute = self:GetHourMinute()
     local currentMinute = math.floor(Now() / 60)
     -- Max. one on-screen alarm per tick. Multiple alarms due at the exact
     -- same time are announced on consecutive ticker cycles, not on top of
     -- one another. Ordinary different alarm times ring independently.
     for _, alarm in ipairs(self.db.profile.alarms) do
+        local hour, minute, year, month, day = self:AlarmNow(alarm) -- Orts- oder Serverzeit je Alarm
         if alarm.armed and alarm.hour == hour and alarm.minute == minute
             and currentMinute > (alarm.armedAfterMinute or -1)
             and alarm.lastTriggeredMinute ~= currentMinute
-            and self:AlarmRunsToday(alarm) then
+            and RunsOnDay(alarm, 0, year, month, day) then
             -- Wiederholende Alarme (Tage/täglich/jährlich) bleiben aktiv; einmalige schalten ab.
             if not Repeats(alarm) then alarm.armed = false end
             alarm.lastTriggeredMinute = currentMinute

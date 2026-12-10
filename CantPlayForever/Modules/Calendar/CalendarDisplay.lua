@@ -33,13 +33,14 @@ end
 -- Alarme eines Kalendertages (Serverzeit) als Kalendereintraege im Format von C_Calendar.GetDayEvent.
 function Clock:AlarmCalendarEvents(year, month, day)
     local events = {}
-    local _, ty, tm, td = self:GetToday()
-    local base = DayNumber(ty, tm, td)
     local target = DayNumber(year, month, day)
-    local offset = self:LocalOffset()
     local otherType = _G.Enum and _G.Enum.CalendarEventType and _G.Enum.CalendarEventType.Other or 4
     for _, alarm in ipairs(self.db.profile.alarms) do
         if alarm.enabled ~= false and alarm.inCalendar ~= false and not alarm.calendarKey then
+            -- Zeitbasis des Alarms (Orts- oder Serverzeit, Option je Alarm)
+            local ty, tm, td = select(3, self:AlarmNow(alarm))
+            local base = DayNumber(ty, tm, td)
+            local offset = self:AlarmOffset(alarm)
             -- Alarmzeiten sind Ortszeit, der Kalender zeigt Serverzeit: der Tag kann dabei wechseln
             for local_ = target - 1, target + 1 do
                 local ahead = local_ - base
