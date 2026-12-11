@@ -607,7 +607,7 @@ function Clock:ApplyClockArt()
     local function Raise(frame, level)
         if type(frame.SetFixedFrameStrata) == 'function' then frame:SetFixedFrameStrata(false) end
         if type(frame.SetFixedFrameLevel) == 'function' then frame:SetFixedFrameLevel(false) end
-        frame:SetFrameStrata('FULLSCREEN')
+        frame:SetFrameStrata('MEDIUM')
         frame:SetFrameLevel(level)
         if type(frame.SetFixedFrameStrata) == 'function' then frame:SetFixedFrameStrata(true) end
         if type(frame.SetFixedFrameLevel) == 'function' then frame:SetFixedFrameLevel(true) end

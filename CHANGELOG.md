@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.7.3] — Latest 1
+- The clock now sits on the normal UI layer (MEDIUM) instead of the fullscreen layer, so windows such as the world map or the options no longer end up behind it. Thanks to kritzi!
+
 ## [0.7.2] — Latest 1
 - The clock tooltip now shows today's date below the time (local or server time, matching the clock).
 

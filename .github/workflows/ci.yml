@@ -16,7 +16,8 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # Fest auf 24.04: auf ubuntu-latest (26.04) gibt es das Paket luarocks nicht mehr.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,7 +25,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: sudo apt-get update && sudo apt-get install -y luarocks && sudo luarocks install luacheck
+      # luacheck aus dem Ubuntu-Paket (lua-check), dazu Lua 5.1 für die Laufzeittests in tests/.
+      - run: sudo apt-get update && sudo apt-get install -y lua5.1 lua-check
+      - run: luacheck --version && lua5.1 -v
       - run: luacheck . --no-color
       - run: python3 tools/check.py
       - run: python3 -m unittest discover tests
