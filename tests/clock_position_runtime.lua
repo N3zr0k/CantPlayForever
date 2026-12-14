@@ -15,6 +15,7 @@ local function NewFrame(name, parent)
         SetAllPoints = function(self, other) self.points[#self.points + 1] = {'ALL', other} end,
         ClearAllPoints = function(self) self.points = {} end,
         SetParent = function(self, p) self.parent = p end,
+        GetParent = function(self) return self.parent end,
         SetScale = function(self, s) self.scale = s end,
         GetEffectiveScale = function(self) return self.scale end,
         EnableMouse = function(self, v) self.mouse = v end,
@@ -36,9 +37,18 @@ GetCursorPosition = function() return cursorX, cursorY end
 math.atan2 = math.atan2 or math.atan
 
 local registered = {}
-local lib = {radius = 5, tooltip = NewFrame('LibDBIconTooltip')}
+local registerCount = 0
+local lib = {radius = 5, tooltip = NewFrame('LibDBIconTooltip'), objects = registered}
 function lib:IsRegistered(name) return registered[name] ~= nil end
-function lib:Register(name) registered[name] = NewFrame('LibDBIcon10_' .. name, Minimap) end
+function lib:Register(name)
+    assert(not registered[name], 'doppelt registriert')
+    registerCount = registerCount + 1
+    registered[name] = NewFrame('LibDBIcon10_' .. name, Minimap)
+end
+function lib:Refresh(name, db)
+    local b = registered[name]
+    if b then b.shown = not db.hide end
+end
 function lib:GetMinimapButton(name) return registered[name] end
 function lib:SetButtonToPosition(button, angle) button.angle = angle end
 
@@ -128,4 +138,43 @@ profile.mediumOnMinimap = true
 Clock:UpdateClockPosition()
 assert(not Clock.minimapButton.shown, 'zurück auf mittel: Symbol versteckt')
 assert(button.parent == UIParent and button.mouse == true, 'mittel wieder eigener Rahmen')
+
+-- One for All & Co.: bei Mittel/Groß nicht mehr in lib.objects und nicht mehr Kind der Minimap
+local mb = Clock.minimapButton
+assert(registered.CantPlayForever == nil and not lib:IsRegistered('CantPlayForever'), 'mittel: aus lib.objects ausgetragen')
+assert(mb.parent == UIParent, 'mittel: Symbol hängt nicht mehr an der Minimap')
+profile.clockSize = 95
+Clock:UpdateClockPosition()
+assert(registered.CantPlayForever == nil, 'groß: bleibt ausgetragen')
+
+-- Zurück auf klein: derselbe Knopf wird wieder eingetragen und gezeigt, kein zweites Register
+profile.clockSize = 32
+Clock:UpdateClockPosition()
+assert(registered.CantPlayForever == mb and Clock.minimapButton == mb, 'klein: derselbe Knopf wieder eingetragen')
+assert(registerCount == 1, 'kein zweites Register')
+assert(mb.parent == Minimap and mb.shown, 'klein: wieder an der Minimap und sichtbar')
+assert(button.parent == mb and button.mouse == false, 'klein: Uhr-Rahmen wieder auf dem Symbol')
+profile.minimap.hide = true
+profile.clockSize = 64
+Clock:UpdateClockPosition()
+profile.clockSize = 32
+Clock:UpdateClockPosition()
+assert(not mb.shown, 'klein, aber ausgeblendet: bleibt versteckt')
+profile.minimap.hide = false
+
+-- Start mit Mittel: ein schon vorhandener Eintrag wird entfernt
+local foreign = NewFrame('LibDBIcon10_CantPlayForever', Minimap)
+registered.CantPlayForever = foreign
+Clock.minimapButton = nil
+profile.clockSize = 64
+for _, spec in ipairs(modules) do
+    if spec.id == 'clock' and spec.OnInitialize then
+        Clock.ApplyClockArt = function() end
+        Clock.SetupClockDragging = function() end
+        Clock.FormatClock = function() return '' end
+        spec.OnInitialize(Clock)
+    end
+end
+assert(registered.CantPlayForever == nil, 'Start mittel: Eintrag entfernt')
+assert(not foreign.shown and foreign.parent == UIParent, 'Start mittel: Symbol versteckt und gelöst')
 print('ClockPosition OK')

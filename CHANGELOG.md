@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.7.4] — Latest 1
+- Minimap button collectors such as One for All no longer pick up the clock after switching to the medium or large clock. The small clock's minimap button is now removed from the minimap button list when you switch to medium or large (also right at login), and added back when you switch to small again.
+
 ## [0.7.3] — Latest 1
 - The clock now sits on the normal UI layer (MEDIUM) instead of the fullscreen layer, so windows such as the world map or the options no longer end up behind it. Thanks to kritzi!
 

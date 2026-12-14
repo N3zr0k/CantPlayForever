@@ -368,15 +368,48 @@ function Clock:MinimapRingOffset(angle)
     return math.max(-w, math.min(x * diagW, w)), math.max(-h, math.min(y * diagH, h))
 end
 
--- Nur bei kleiner Uhr: LibDBIcon-Symbol anlegen (einmal pro Sitzung, nicht rückgängig zu machen).
+local MINIMAP_ICON_NAME = 'CantPlayForever'
+
+-- Liste der LibDBIcon-Symbole (lib.objects); Sammler wie One for All lesen sie aus.
+function Clock:GetIconObjects()
+    local objects = self.iconLibrary and self.iconLibrary.objects
+    return type(objects) == 'table' and objects or nil
+end
+
+-- Nur bei kleiner Uhr: LibDBIcon-Symbol anlegen bzw. wieder eintragen.
 -- Wer die mittlere oder große Uhr benutzt, hat damit gar kein LibDBIcon-Symbol.
 function Clock:EnsureMinimapButton()
-    if self.minimapButton then return self.minimapButton end
-    if not self.iconLibrary:IsRegistered('CantPlayForever') then
-        self.iconLibrary:Register('CantPlayForever', self.dataObject, self.db.profile.minimap)
+    local lib = self.iconLibrary
+    local mb = self.minimapButton
+    if mb then
+        -- Nach Mittel/Groß ausgetragen: denselben Knopf wieder eintragen (kein zweiter Rahmen
+        -- mit gleichem Namen) und an die Minimap zurückhängen.
+        local objects = self:GetIconObjects()
+        if objects and objects[MINIMAP_ICON_NAME] == nil then
+            objects[MINIMAP_ICON_NAME] = mb
+            if mb:GetParent() ~= Minimap then mb:SetParent(Minimap) end
+            if self.db then lib:Refresh(MINIMAP_ICON_NAME, self.db.profile.minimap) end
+        end
+        return mb
     end
-    self.minimapButton = self.iconLibrary:GetMinimapButton('CantPlayForever')
+    if not lib:IsRegistered(MINIMAP_ICON_NAME) then
+        lib:Register(MINIMAP_ICON_NAME, self.dataObject, self.db.profile.minimap)
+    end
+    self.minimapButton = lib:GetMinimapButton(MINIMAP_ICON_NAME)
     return self.minimapButton
+end
+
+-- Mittel/Groß: LibDBIcon-Symbol verstecken, aus lib.objects austragen und von der Minimap
+-- lösen, damit Minimap-Knopf-Sammler (One for All u. a.) es nicht mehr finden.
+-- Läuft auch beim Start, falls der Eintrag schon besteht (z. B. aus früherem Laden).
+function Clock:DetachMinimapButton()
+    local objects = self:GetIconObjects()
+    local mb = self.minimapButton or (objects and objects[MINIMAP_ICON_NAME])
+    if not mb then return end
+    self.minimapButton = mb
+    if mb:IsShown() then mb:Hide() end
+    if objects and objects[MINIMAP_ICON_NAME] == mb then objects[MINIMAP_ICON_NAME] = nil end
+    if mb:GetParent() == Minimap then mb:SetParent(UIParent) end
 end
 
 -- Tooltip-Anker wie bei LibDBIcon (Bildschirmdrittel), aber mit skalierter Uhr.
@@ -468,9 +501,10 @@ function Clock:UpdateClockPosition()
         self.iconLibrary:SetButtonToPosition(mb, angle)
         return
     end
+    -- Uhr-Rahmen zuerst lösen, dann das Symbol austragen.
     button:SetParent(UIParent)
     button:EnableMouse(true)
-    if self.minimapButton and self.minimapButton:IsShown() then self.minimapButton:Hide() end
+    self:DetachMinimapButton()
     if size == LARGE_DIAMETER then
         local scale = self:GetLargeScale()
         button:SetScale(scale)
@@ -763,7 +797,11 @@ Clock:RegisterModule({
         })
         -- Eigener Uhr-Rahmen; das LibDBIcon-Symbol entsteht nur bei kleiner Uhr.
         self.iconButton = self:CreateClockFrame()
-        if self:GetClockDiameter() == SMALL_DIAMETER then self:EnsureMinimapButton() end
+        if self:GetClockDiameter() == SMALL_DIAMETER then
+            self:EnsureMinimapButton()
+        else
+            self:DetachMinimapButton() -- Start mit Mittel/Groß: evtl. vorhandenen Eintrag entfernen
+        end
         self:SetupClockDragging()
         self:ApplyClockArt()
     end,
